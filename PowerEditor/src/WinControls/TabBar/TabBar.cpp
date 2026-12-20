@@ -1302,9 +1302,10 @@ LRESULT TabBarPlus::runProc(HWND hwnd, UINT Message, WPARAM wParam, LPARAM lPara
 		{
 			LONG_PTR dwStyle = GetWindowLongPtr(hwnd, GWL_STYLE);
 			const NppGUI& nppGUI = NppParameters::getInstance().getNppGUI();
-			const bool isVertical = (nppGUI._tabStatus & TAB_VERTICAL) != 0 && !VerticalTabs::isListMode();
+			const bool isListMode = VerticalTabs::isListMode();
+			const bool isVertical = (nppGUI._tabStatus & TAB_VERTICAL) != 0 && !isListMode;
 			const bool isSingleVertical = isVertical && (nppGUI._tabStatus & TAB_MULTILINE) == 0;
-			if ((!NppDarkMode::isEnabled() && !isSingleVertical) || (dwStyle & TCS_OWNERDRAWFIXED) == 0)
+			if ((!NppDarkMode::isEnabled() && !isSingleVertical && !isListMode) || (dwStyle & TCS_OWNERDRAWFIXED) == 0)
 			{
 				break;	// Let the control paint itself the default way
 			}
@@ -1336,6 +1337,8 @@ LRESULT TabBarPlus::runProc(HWND hwnd, UINT Message, WPARAM wParam, LPARAM lPara
 			{
 				DRAWITEMSTRUCT dis = { ODT_TAB, id, static_cast<UINT>(i), ODA_DRAWENTIRE, ODS_DEFAULT, hwnd, hdc, {}, 0 };
 				TabCtrl_GetItemRect(hwnd, i, &dis.rcItem);
+				if (isListMode)
+					VerticalTabs::toRowRect(hwnd, dis.rcItem); // the rows touch
 
 				if (i == nFocusTab)
 				{
@@ -1660,7 +1663,14 @@ void TabBarPlus::drawItem(DRAWITEMSTRUCT* pDrawItemStruct, bool isDarkMode)
 		::FillRect(hDC, &inactiveRect, static_cast<HBRUSH>(::GetStockObject(DC_BRUSH)));
 	}
 
-	if (isDarkMode && hasMultipleLines)
+	if (VerticalTabs::isListMode())
+	{
+		// the rows touch (VerticalTabs::toRowRect()): one line between them
+		RECT lineRect = pDrawItemStruct->rcItem;
+		lineRect.top = lineRect.bottom - 1;
+		::FillRect(hDC, &lineRect, isDarkMode ? NppDarkMode::getEdgeBrush() : ::GetSysColorBrush(COLOR_BTNSHADOW));
+	}
+	else if (isDarkMode && hasMultipleLines)
 	{
 		::FrameRect(hDC, &pDrawItemStruct->rcItem, NppDarkMode::getEdgeBrush());
 	}

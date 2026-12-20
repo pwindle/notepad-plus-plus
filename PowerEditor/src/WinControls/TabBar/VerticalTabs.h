@@ -29,6 +29,10 @@ namespace VerticalTabs
 	// Called at the end of TabBarPlus::init(): watches the tab control (window subclass)
 	void attach(HWND hTabBar);
 
+	// In list mode, extends the rectangle of a tab over the gaps between the rows (TCS_BUTTONS), so that the rows
+	// touch: the area to draw the tab in, its last pixel row being the line between two rows
+	void toRowRect(HWND hTabBar, RECT& rcItem);
+
 	// Called at the start of TabBar::reSizeTo(): in list mode lays the column out, adjusts rc2Adjust for the
 	// editor and returns true; otherwise restores the original styles if needed and returns false.
 	bool reSizeTo(const TabBar& tabBar, RECT& rc2Adjust);

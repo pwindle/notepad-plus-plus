@@ -26,7 +26,10 @@
 //   with a window region (no reparenting: the notifications are unchanged);
 // - the column width comes from the Preferences and can be changed by dragging the right edge: the strip
 //   between the tabs and the editor, or the left border line of the editor (a subclass of the editor windows
-//   passes that drag to the column).
+//   passes that drag to the column);
+// - TCS_BUTTONS leaves a gap between the rows: the rows are drawn over it, so that they touch with one line
+//   between them (see toRowRect()), the tabs are made shorter by as much, and the mouse in the gap is on the
+//   row drawn there.
 // TabBar.cpp treats list mode as a horizontal tab bar (its isVertical checks call isListMode()).
 #include "VerticalTabs.h"
 
@@ -66,6 +69,7 @@ namespace
 		int wheelRemainder = 0;    // touchpads send small wheel deltas
 		int requestedCx = 0;       // last TCM_SETITEMSIZE asked by Notepad++
 		int requestedCy = 0;
+		int rowGap = 3;            // pixels that TCS_BUTTONS leaves between the rows (measured, 3 at 96 DPI)
 		bool resizing = false;     // dragging the right edge
 		int resizeStartX = 0;
 		int resizeStartWidth = 0;
@@ -94,6 +98,67 @@ namespace
 		if (TabCtrl_GetItemCount(hwnd) > 0 && TabCtrl_GetItemRect(hwnd, 0, &rc))
 			return std::max(1, static_cast<int>(rc.bottom - rc.top));
 		return scaled(hwnd, 22);
+	}
+
+	// The tab height in list mode: the gap between the rows is drawn as part of the rows
+	int itemHeightFor(HWND hwnd, const TabState& st)
+	{
+		return std::max(scaled(hwnd, 12), st.requestedCy - st.rowGap);
+	}
+
+	// Pixels between two rows of tabs, -1 if there are not two rows
+	int measureRowGap(HWND hwnd)
+	{
+		RECT rc0{};
+		RECT rc1{};
+		if (TabCtrl_GetItemCount(hwnd) > 1 && TabCtrl_GetItemRect(hwnd, 0, &rc0) && TabCtrl_GetItemRect(hwnd, 1, &rc1) && rc1.top >= rc0.bottom)
+			return static_cast<int>(rc1.top - rc0.bottom);
+		return -1;
+	}
+
+	// A point in the gap between two rows is moved onto the row drawn there (see VerticalTabs::toRowRect()):
+	// the first part of the gap belongs to the row above, the rest to the row below
+	POINT toRowPoint(HWND hwnd, const TabState& st, POINT pt)
+	{
+		RECT rc0{};
+		const int count = TabCtrl_GetItemCount(hwnd);
+		if (st.rowGap <= 0 || count == 0 || !TabCtrl_GetItemRect(hwnd, 0, &rc0) || pt.x < rc0.left || pt.x >= rc0.right || pt.y < rc0.top)
+			return pt;
+
+		const int itemHeight = static_cast<int>(rc0.bottom - rc0.top);
+		const int pitch = itemHeight + st.rowGap;
+		const int row = static_cast<int>(pt.y - rc0.top) / pitch;
+		const int rowTop = static_cast<int>(rc0.top) + row * pitch;
+		const int inGap = static_cast<int>(pt.y) - rowTop - itemHeight;
+		if (row >= count || inGap < 0)
+			return pt; // below the tabs, or on a tab
+
+		if (inGap < st.rowGap - st.rowGap / 2 || row == count - 1)
+			pt.y = rowTop + itemHeight - 1;
+		else
+			pt.y = rowTop + pitch;
+		return pt;
+	}
+
+	bool isMouseMessage(UINT message)
+	{
+		switch (message)
+		{
+			case WM_MOUSEMOVE:
+			case WM_MOUSEHOVER:
+			case WM_LBUTTONDOWN:
+			case WM_LBUTTONUP:
+			case WM_LBUTTONDBLCLK:
+			case WM_RBUTTONDOWN:
+			case WM_RBUTTONUP:
+			case WM_RBUTTONDBLCLK:
+			case WM_MBUTTONDOWN:
+			case WM_MBUTTONUP:
+			case WM_MBUTTONDBLCLK:
+				return true;
+			default:
+				return false;
+		}
 	}
 
 	// Sets the listModeStyleMask styles of the control
@@ -159,6 +224,15 @@ namespace
 		::GetWindowRect(hwnd, &rcWindow);
 		if (rcWindow.right - rcWindow.left != windowWidth)
 			::SetWindowPos(hwnd, nullptr, 0, 0, windowWidth, rcWindow.bottom - rcWindow.top, SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE);
+
+		// the gap between the rows can depend on the DPI: the tab height takes it into account
+		const int rowGap = measureRowGap(hwnd);
+		if (rowGap >= 0 && rowGap != st.rowGap)
+		{
+			st.rowGap = rowGap;
+			if (st.requestedCy > 0)
+				::SendMessage(hwnd, TCM_SETITEMSIZE, 0, MAKELPARAM(st.requestedCx, st.requestedCy)); // size replaced by the subclass
+		}
 
 		st.contentHeight = 0;
 		const int count = TabCtrl_GetItemCount(hwnd);
@@ -238,15 +312,46 @@ namespace
 		}
 
 		TabState& st = it->second;
+
+		// the mouse in the gap between two rows is on the row drawn there
+		if (st.listMode && !st.resizing && isMouseMessage(message))
+		{
+			const POINT pt = toRowPoint(hwnd, st, { GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) });
+			lParam = MAKELPARAM(pt.x, pt.y);
+		}
+
 		switch (message)
 		{
 			case TCM_SETITEMSIZE:
 			{
-				// Notepad++ sets the tab size (init, DPI change, "Reduce"...): in list mode the width is the column one
+				// Notepad++ sets the tab size (init, DPI change, "Reduce"...): in list mode the width is the column one,
+				// and the tabs are shorter by the gap between the rows (drawn as part of the rows)
 				st.requestedCx = LOWORD(lParam);
 				st.requestedCy = HIWORD(lParam);
 				if (st.listMode)
-					lParam = MAKELPARAM(itemWidthFor(hwnd, st), st.requestedCy);
+					lParam = MAKELPARAM(itemWidthFor(hwnd, st), itemHeightFor(hwnd, st));
+				break;
+			}
+
+			case TCM_HITTEST:
+			{
+				if (st.listMode && lParam)
+				{
+					auto* hti = reinterpret_cast<TCHITTESTINFO*>(lParam);
+					hti->pt = toRowPoint(hwnd, st, hti->pt);
+				}
+				break;
+			}
+
+			case WM_PAINT:
+			{
+				// a row is drawn over the gaps around its tab (VerticalTabs::toRowRect()): repaint them with it
+				RECT rcUpdate{};
+				if (st.listMode && ::GetUpdateRect(hwnd, &rcUpdate, FALSE))
+				{
+					::InflateRect(&rcUpdate, 0, st.rowGap);
+					::InvalidateRect(hwnd, &rcUpdate, FALSE);
+				}
 				break;
 			}
 
@@ -301,6 +406,10 @@ namespace
 					POINT pt{ GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam) };
 					::ScreenToClient(hwnd, &pt);
 					if (isInResizeZone(hwnd, st, pt.x))
+						return HTCLIENT;
+
+					// the gap between two rows is drawn as part of the rows
+					if (toRowPoint(hwnd, st, pt).y != pt.y)
 						return HTCLIENT;
 				}
 				break;
@@ -500,6 +609,18 @@ namespace VerticalTabs
 	{
 		g_states[hTabBar] = TabState{};
 		::SetWindowSubclass(hTabBar, tabBarSubclassProc, subclassID, 0);
+	}
+
+	void toRowRect(HWND hTabBar, RECT& rcItem)
+	{
+		auto it = g_states.find(hTabBar);
+		if (it == g_states.end() || !it->second.listMode)
+			return;
+
+		// the gap below a tab: its first part for this row, the rest for the next one (see toRowPoint())
+		const int rowGap = it->second.rowGap;
+		rcItem.top -= rowGap / 2;
+		rcItem.bottom += rowGap - rowGap / 2;
 	}
 
 	bool reSizeTo(const TabBar& tabBar, RECT& rc2Adjust)
