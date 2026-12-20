@@ -1652,6 +1652,9 @@ void TabBarPlus::drawItem(DRAWITEMSTRUCT* pDrawItemStruct, bool isDarkMode)
 		::FrameRect(hDC, &pDrawItemStruct->rcItem, NppDarkMode::getEdgeBrush());
 	}
 
+	// left edge of the leftmost button drawn: the text must not reach it in list mode (fixed-width tabs)
+	LONG buttonsLeft = -1;
+
 	// draw close button
 	if (drawTabCloseButton && _hCloseBtnImgLst != nullptr)
 	{
@@ -1676,6 +1679,7 @@ void TabBarPlus::drawItem(DRAWITEMSTRUCT* pDrawItemStruct, bool isDarkMode)
 		}
 
 		RECT buttonRect = _closeButtonZone.getButtonRectFrom(rect, isVertical);
+		buttonsLeft = buttonRect.left;
 
 		::ImageList_Draw(_hCloseBtnImgLst, idxCloseImg, hDC, buttonRect.left, buttonRect.top, ILD_TRANSPARENT);
 	}
@@ -1760,6 +1764,8 @@ void TabBarPlus::drawItem(DRAWITEMSTRUCT* pDrawItemStruct, bool isDarkMode)
 		}
 
 		RECT buttonRect = _pinButtonZone.getButtonRectFrom(rect, isVertical);
+		if (buttonsLeft == -1 || buttonRect.left < buttonsLeft)
+			buttonsLeft = buttonRect.left;
 
 		::ImageList_Draw(_hPinBtnImgLst, idxPinImg, hDC, buttonRect.left, buttonRect.top, ILD_TRANSPARENT);
 	}
@@ -1868,6 +1874,16 @@ void TabBarPlus::drawItem(DRAWITEMSTRUCT* pDrawItemStruct, bool isDarkMode)
 
 		// 1 space distance to save icon
 		rect.left += spaceUnit;
+
+		// list mode (vertical tab bar with horizontal titles): the tabs have the column width, so a long title
+		// is cut with an ellipsis before the pin / close buttons instead of being drawn under them
+		if (VerticalTabs::isListMode())
+		{
+			const LONG textRight = (buttonsLeft != -1) ? buttonsLeft - _dpiManager.scale(10) : rect.right - spaceUnit;
+			if (textRight < rect.right)
+				rect.right = textRight;
+			flags |= DT_END_ELLIPSIS;
+		}
 	}
 
 	COLORREF textColor = isSelected ? colorActiveText : colorInactiveText;
