@@ -31,5 +31,5 @@ namespace VerticalTabs
 
 	// Called at the start of TabBar::reSizeTo(): in list mode lays the column out, adjusts rc2Adjust for the
 	// editor and returns true; otherwise restores the original styles if needed and returns false.
-	bool reSizeTo(TabBar& tabBar, RECT& rc2Adjust);
+	bool reSizeTo(const TabBar& tabBar, RECT& rc2Adjust);
 }

@@ -459,7 +459,7 @@ namespace VerticalTabs
 		::SetWindowSubclass(hTabBar, tabBarSubclassProc, subclassID, 0);
 	}
 
-	bool reSizeTo(TabBar& tabBar, RECT& rc2Adjust)
+	bool reSizeTo(const TabBar& tabBar, RECT& rc2Adjust)
 	{
 		const HWND hwnd = tabBar.getHSelf();
 		auto it = g_states.find(hwnd);
