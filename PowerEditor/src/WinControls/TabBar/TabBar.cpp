@@ -1251,6 +1251,15 @@ LRESULT TabBarPlus::runProc(HWND hwnd, UINT Message, WPARAM wParam, LPARAM lPara
 
 			const int xPos = GET_X_LPARAM(lParam);
 			const int yPos = GET_Y_LPARAM(lParam);
+
+			// A quick second click on a close or pin button is a click on that button, not a double click:
+			// when tabs are closed one after the other, the next tab's button can come under the mouse
+			// (always with fixed-width tabs), and the click would be lost.
+			const bool isOnCloseButton = (nppGUI._tabStatus & TAB_CLOSEBUTTON) && _closeButtonZone.isHit(xPos, yPos, _currentHoverTabRect, isVertical);
+			const bool isOnPinButton = (nppGUI._tabStatus & TAB_PINBUTTON) && _pinButtonZone.isHit(xPos, yPos, _currentHoverTabRect, isVertical);
+			if (isOnCloseButton || isOnPinButton)
+				return runProc(hwnd, WM_LBUTTONDOWN, wParam, lParam);
+
 			int currentTabOn = getTabIndexAt(xPos, yPos);
 
 			if (currentTabOn != -1)
