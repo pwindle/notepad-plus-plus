@@ -161,7 +161,9 @@ void TabBar::activateAt(int index) const
 
 void TabBar::deletItemAt(size_t index)
 {
-	if (index == _nbItem - 1)
+	// Not in list mode (vertical tab bar with horizontal titles): every tab starts at the left edge, so the scroll below
+	// would run each time the last tab is closed, and the control would then draw only the tabs from index - 1 on.
+	if (index == _nbItem - 1 && !VerticalTabs::isListMode())
 	{
 		//prevent invisible tabs. If last visible tab is removed, other tabs are put in view but not redrawn
 		//Therefore, scroll one tab to the left if only one tab visible
