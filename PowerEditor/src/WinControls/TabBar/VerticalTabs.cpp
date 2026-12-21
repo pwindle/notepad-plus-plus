@@ -459,7 +459,6 @@ namespace
 						// WM_PAINT waits until no mouse input is pending: paint the uncovered areas now,
 						// otherwise the old column stays on the screen while the mouse keeps moving
 						::RedrawWindow(hParent, nullptr, nullptr, RDW_UPDATENOW | RDW_ALLCHILDREN);
-						::SendMessage(hParent, NPPM_INTERNAL_VERTICALTABWIDTHCHANGED, 0, 0); // for Preferences > Tab Bar
 					}
 					return 0;
 				}

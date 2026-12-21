@@ -83,7 +83,6 @@ friend class PreferenceDlg;
 public:
 	TabbarSubDlg() = default;
 	void setTabbarAlternateIcons(bool enable = false);
-	void showVerticalTabListWidth() const;
 
 private:
 	HWND _tabCompactLabelLenTip = nullptr;

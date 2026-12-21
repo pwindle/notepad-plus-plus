@@ -768,7 +768,6 @@
 		#define SAVESETTINGS_PREFERENCES                0x01
 		#define SAVESETTINGS_UDL                        0x02
 
-	#define NPPM_INTERNAL_VERTICALTABWIDTHCHANGED       (NOTEPADPLUS_USER_INTERNAL + 119)
 
 // See Notepad_plus_msgs.h
 //#define NPPMSG   (WM_USER + 1000)
