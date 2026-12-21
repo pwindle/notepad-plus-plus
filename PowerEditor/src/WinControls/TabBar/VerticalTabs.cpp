@@ -184,14 +184,53 @@ namespace
 		return 0;
 	}
 
+	// Single-line tab bar: the end of the area where the tabs are shown (the scroll arrows are over the end of the bar)
+	LONG getShownTabsEnd(HWND hwnd, bool isVertical)
+	{
+		RECT rcClient{};
+		::GetClientRect(hwnd, &rcClient);
+		LONG end = isVertical ? rcClient.bottom : rcClient.right;
+
+		const HWND hArrows = ::FindWindowEx(hwnd, nullptr, UPDOWN_CLASS, nullptr);
+		if (hArrows && ::IsWindowVisible(hArrows))
+		{
+			RECT rcArrows{};
+			::GetWindowRect(hArrows, &rcArrows);
+			::MapWindowPoints(nullptr, hwnd, reinterpret_cast<POINT*>(&rcArrows), 2);
+			end = std::min(end, isVertical ? rcArrows.top : rcArrows.left);
+		}
+		return end;
+	}
+
 	bool isTabShown(HWND hwnd, int index)
 	{
 		RECT rcTab{};
-		RECT rcClient{};
-		if (!TabCtrl_GetItemRect(hwnd, index, &rcTab) || !::GetClientRect(hwnd, &rcClient))
+		if (!TabCtrl_GetItemRect(hwnd, index, &rcTab))
 			return false;
 		const bool isVertical = (::GetWindowLongPtr(hwnd, GWL_STYLE) & TCS_VERTICAL) != 0;
-		return isVertical ? (rcTab.top >= 0 && rcTab.bottom <= rcClient.bottom) : (rcTab.left >= 0 && rcTab.right <= rcClient.right);
+		const LONG end = getShownTabsEnd(hwnd, isVertical);
+		return isVertical ? (rcTab.top >= 0 && rcTab.bottom <= end) : (rcTab.left >= 0 && rcTab.right <= end);
+	}
+
+	// Single-line tab bar: the first tab to show so that the given tab is the last one shown, with as many tabs
+	// before it as fit (as the tab bar does when a tab out of view is selected)
+	int getFirstTabToShowLast(HWND hwnd, int index)
+	{
+		const bool isVertical = (::GetWindowLongPtr(hwnd, GWL_STYLE) & TCS_VERTICAL) != 0;
+		const LONG available = getShownTabsEnd(hwnd, isVertical);
+		LONG length = 0;
+		int first = index;
+		for (int i = index; i >= 0; --i)
+		{
+			RECT rcTab{};
+			if (!TabCtrl_GetItemRect(hwnd, i, &rcTab))
+				break;
+			length += isVertical ? (rcTab.bottom - rcTab.top) : (rcTab.right - rcTab.left);
+			if (length > available)
+				break;
+			first = i;
+		}
+		return first;
 	}
 
 	// Scrolls a single-line tab bar: the given tab first, as its arrows do (see also TabBar::deletItemAt())
@@ -680,10 +719,10 @@ namespace VerticalTabs
 			return; // all the tabs are shown
 
 		// the multi-line column has reset the scroll position of the tab bar: the one of before, then the active tab
-		// shown, as after the other layout changes of the tab bar
+		// shown, at the end of the bar as when a tab out of view is selected (not first: the tabs after it may be few)
 		scrollToTab(hwnd, st.firstShownTab);
 		const int activeTab = TabCtrl_GetCurSel(hwnd);
 		if (activeTab >= 0 && !isTabShown(hwnd, activeTab))
-			scrollToTab(hwnd, activeTab);
+			scrollToTab(hwnd, getFirstTabToShowLast(hwnd, activeTab));
 	}
 }
